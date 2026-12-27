@@ -28,9 +28,11 @@ La touche Windows remplace Cmd.
 | `Windows + Maj + 4` | Capturer une zone |
 | `Ctrl + Windows + Q` | Verrouiller |
 
+Pour changer le fond d'écran, mets des images dans `Pictures/Wallpapers`, puis choisis-en une depuis les réglages du shell.
+
 ## Mises à jour
 
-Une notification apparaît quand une version sort : clique sur **Installer**. Sinon : Réglages > Mise à jour logicielle. Tes réglages sont gardés.
+Une notification apparaît quand une version sort : clique sur **Installer**. Sinon, ouvre les réglages du shell : **Software Update**. Tes réglages sont gardés.
 
 En cas de problème, dans un terminal : `macshell-update rollback` remet la version précédente du shell, et `macshell-install --doctor` cherche ce qui ne va pas.
 

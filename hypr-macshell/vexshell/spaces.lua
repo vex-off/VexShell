@@ -382,8 +382,8 @@ hl.config({ general = { resize_on_border = true, extend_border_grab_area = 6, ho
 o.window({ class = 'negative:^(steam_app_.*|.*\\.exe|gamescope|wine64-preloader|wine-preloader)$' }, { float = true, center = true })
 hl.layer_rule({ name = 'macspaces', match = { namespace = 'macspaces' }, no_anim = true })
 for _, key in ipairs({ 'CTRL + LEFT', 'CTRL + RIGHT', 'F11', 'SUPER + D', 'SUPER + F3' }) do hl.unbind(key) end
-o.bind('CTRL + LEFT', 'Bureau précédent sur les trois écrans', function() M.step(-1) end)
-o.bind('CTRL + RIGHT', 'Bureau suivant sur les trois écrans', function() M.step(1) end)
+o.bind('CTRL + LEFT', 'Bureau précédent sur tous les écrans', function() M.step(-1) end)
+o.bind('CTRL + RIGHT', 'Bureau suivant sur tous les écrans', function() M.step(1) end)
 o.bind('SUPER + D', 'Afficher ou restaurer le bureau', M.desktop)
 o.bind('SUPER + F3', 'Afficher ou restaurer le bureau', M.desktop)
 o.bind('CTRL + UP', 'Mission Control', 'qs -c MacShell ipc call spaces toggleMission')

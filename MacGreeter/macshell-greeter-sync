@@ -51,6 +51,8 @@ clock=$(jq -c '{f: .lockClockFont, w: .lockClockWeight, m: .lockClockMaterial, d
 # ── keyboard layout of the running Hyprland (the greeter uses it, so the password is typed on the same layout) ──
 kb=$(hyprctl getoption input:kb_layout -j 2>/dev/null | jq -r '.str // empty' 2>/dev/null)
 kv=$(hyprctl getoption input:kb_variant -j 2>/dev/null | jq -r '.str // empty' 2>/dev/null)
+# first install, no Hyprland running yet: the system's own layout
+[ -n "$kb" ] || kb=$(localectl status 2>/dev/null | sed -n 's/^ *X11 Layout: *//p' | grep -E '^[a-z,]+$')
 [ -n "$kb" ] && printf '%s\n%s\n' "$kb" "$kv" > "$D/kb"
 
 jq -n --arg name "$name" --arg avatar "$avatar" --arg wallpaper "$wall" --argjson use24h "$h" --arg lang "$lang" --argjson clock "$clock" \

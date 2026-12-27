@@ -285,7 +285,7 @@ Scope {
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter; y: 202
-                    text: root.error || (root.expose ? "Fenêtres de l’application" : "Mission Control · Bureaux sur les trois écrans")
+                    text: root.error || (root.expose ? "Fenêtres de l’application" : "Mission Control · Bureaux sur tous les écrans")
                     font.family: root.font; font.pixelSize: 16; font.weight: Font.DemiBold; color: root.label
                 }
                 Item {
@@ -358,7 +358,7 @@ Scope {
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 22
-                    text: "Chaque bureau couvre les trois écrans   ·   Glisse une fenêtre vers un bureau   ·   Échap pour revenir"
+                    text: "Chaque bureau couvre tous les écrans   ·   Glisse une fenêtre vers un bureau   ·   Échap pour revenir"
                     color: "#bbffffff"; font.family: root.font; font.pixelSize: 12
                 }
             }

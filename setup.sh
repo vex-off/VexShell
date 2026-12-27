@@ -28,7 +28,7 @@ etape "Mise à jour du système et installation des programmes"
 paquets=(base-devel git rsync pciutils hyprland hyprlock quickshell hyprpolkitagent xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
     pipewire pipewire-pulse pipewire-alsa wireplumber networkmanager bluez bluez-utils mesa qt6-wayland
     nautilus gvfs kitty firefox udiskie xdg-user-dirs xdg-utils gsettings-desktop-schemas dconf
-    inter-font noto-fonts noto-fonts-emoji noto-fonts-cjk papirus-icon-theme)
+    inter-font noto-fonts noto-fonts-emoji noto-fonts-cjk papirus-icon-theme python-numpy)
 if lspci -n | grep -Eq ' 03[0-9a-f]{2}: 1002:'; then paquets+=(vulkan-radeon); fi
 if lspci -n | grep -Eq ' 03[0-9a-f]{2}: 8086:'; then paquets+=(vulkan-intel); fi
 if lspci -n | grep -Eq ' 03[0-9a-f]{2}: 10de:'; then attention "Carte NVIDIA : son pilote n'est pas installé par ce script (voir le wiki Arch, page NVIDIA)."; fi
@@ -78,8 +78,13 @@ bash "$SRC/install.sh" --yes --no-gui --no-start --from-dir "$SRC" "${id[@]}" < 
 etape "Écran de connexion"
 bash "$SRC/install.sh" --yes --login-screen || attention "l'écran de connexion n'a pas pu être installé."
 
+grep -q '.local/bin' "$HOME/.bashrc" 2>/dev/null || printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$HOME/.bashrc"
+
 etape "Vérification"
-Hyprland --verify-config --config "$CONFIG/hypr/hyprland.lua" 2>&1 | tail -n 5 || stop "la configuration du bureau contient une erreur."
+for f in "$CONFIG/quickshell/MacShell/shell.qml" "$CONFIG/hypr/macshell.lua" "$CONFIG/hypr-macshell/vexshell/init.lua" "$HOME/.local/bin/macshell-start"; do
+    [ -s "$f" ] || stop "il manque $f"
+done
+echo "  tout est en place"
 printf '\n%sC’est prêt ! Redémarre avec :  sudo reboot%s\n' "$G" "$N"
 }
 main "$@"

@@ -1,6 +1,6 @@
 // Desktop widgets (macOS Tahoe style) for macshell.
 //
-//   * one full-screen layer window on the first monitor, BELOW normal windows (WlrLayer.Bottom, namespace "macwidgets")
+//   * one full-screen layer window on each monitor, BELOW normal windows (WlrLayer.Bottom, namespace "macwidgets")
 //   * click-through while you are not editing; edit mode shows free grid slots and snaps widget moves / sizes without overlap
 //   * Weather data from Open-Meteo, a local-date Calendar, a live local-time Clock, and a Music player (MPRIS) widget
 //   * settings + placed widgets are saved to ~/.config/macwidgets/settings.json
@@ -677,11 +677,11 @@ Scope {
 
     // animated wallpaper the widget glass plays behind itself: only while the Dock's "Real-time glass" AND "Animated wallpaper in glass" are on
     readonly property string liveWallVideo: (dock && dock.glassLive && hub && hub.bar) ? hub.bar.glassVideo : ""
-    // the widgets sit on the first screen's desktop: their video pauses while windows cover it (or in Game Mode)
-    readonly property bool liveWallPaused: {
+    // Pause the wallpaper only on the covered screen (or everywhere in Game Mode).
+    function liveWallPaused(screenName) {
         if (!hub || !hub.bar) return false;
         if (hub.bar.gaming) return true;
-        return Quickshell.screens.length > 0 && hub.bar.screenCovered[Quickshell.screens[0].name] === true;
+        return hub.bar.screenCovered[screenName] === true;
     }
     // wallpaper behind the widgets (same lookup as the Dock's Liquid Glass)
     readonly property var wallpaperMap: hub ? hub.wallpaperMap : ({})
@@ -700,7 +700,7 @@ Scope {
 
     // ───────────── the desktop layer ─────────────
     Variants {
-        model: (root.ready && Quickshell.screens.length > 0 && (root.widgetCount > 0 || root.editing)) ? [Quickshell.screens[0]] : []
+        model: (root.ready && Quickshell.screens.length > 0 && (root.widgetCount > 0 || root.editing)) ? Quickshell.screens : []
 
         PanelWindow {
             id: win

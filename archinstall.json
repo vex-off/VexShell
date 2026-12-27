@@ -1,0 +1,15 @@
+{
+  "archinstall-language": "French",
+  "audio_config": { "audio": "pipewire" },
+  "bootloader_config": { "bootloader": "Systemd-boot", "uki": false, "removable": false },
+  "hostname": "arch",
+  "kernels": ["linux"],
+  "locale_config": { "kb_layout": "fr", "sys_enc": "UTF-8", "sys_lang": "fr_FR.UTF-8" },
+  "network_config": { "type": "nm" },
+  "ntp": true,
+  "packages": ["git", "curl", "base-devel"],
+  "profile_config": { "profile": { "main": "Minimal", "details": [] } },
+  "script": "guided",
+  "swap": { "enabled": true, "algorithm": "zstd" },
+  "timezone": "Europe/Paris"
+}

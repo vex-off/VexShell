@@ -188,10 +188,10 @@ Scope {
     // included), with hysteresis so it never flickers, and falls back to the system look when both read equally well.
     // ═════════ UPDATE CHECK ═════════
     // Only ASKS whether a newer MacShell exists (assets/check-update.sh: the latest release, else VERSION on the main branch of
-    // github.com/0-ss/MacShell, compared with the VERSION file of this install). It never downloads or installs anything:
-    // the "Update" button just opens updateUrl in the browser.
+    // github.com/vex-off/VexShell, compared with the VERSION file of this install). The "Update" button installs it
+    // (assets/vexshell-update.sh -> macshell-update); a new version is also announced once by a notification.
     readonly property string updateScript: decodeURIComponent(String(Qt.resolvedUrl("assets/check-update.sh")).replace(/^file:\/\//, ""))
-    property string updateUrl: "https://github.com/0-ss/MacShell/releases/latest"     // ← the link the "Update" button opens
+    property string updateUrl: "https://github.com/vex-off/VexShell/releases/latest"     // ← the link the "Update" button opens
     property bool updateChecking: false
     property string updateState: ""            // "" = not checked yet | uptodate | available | error
     property string updateVersion: ""          // the new version, e.g. "1.2.0"
@@ -204,7 +204,12 @@ Scope {
         updateProc.command = ["sh", updateScript];
         updateProc.running = true;
     }
-    function openUpdateLink() { Quickshell.execDetached(["xdg-open", updateUrl]); }
+    readonly property string vexUpdateScript: decodeURIComponent(String(Qt.resolvedUrl("assets/vexshell-update.sh")).replace(/^file:\/\//, ""))
+    function installUpdate() { updateDialogOpen = false; Quickshell.execDetached(["bash", vexUpdateScript, "install"]); }
+    Timer {      // 90 s after start-up, then every 6 hours
+        interval: 90000; running: true; repeat: true
+        onTriggered: { interval = 21600000; root.checkForUpdates(false); }
+    }
     Process {
         id: updateProc
         stdout: StdioCollector {
@@ -218,6 +223,7 @@ Scope {
                     root.updateVersion = String(o.latest || "").replace(/^v(?=[0-9])/, "");
                     root.updateState = "available";
                     if (root.updateAnnounce) root.updateDialogOpen = true;
+                    else Quickshell.execDetached(["bash", root.vexUpdateScript, "announce", root.updateVersion]);
                 } else {
                     root.updateState = o.status === "uptodate" ? "uptodate" : "error";
                     root.updateDialogOpen = false;
@@ -634,6 +640,11 @@ Scope {
     readonly property int popRoom: 900
 
     function sh(cmd) { Quickshell.execDetached(["sh", "-c", cmd]); }
+    function runSpotCommand(command) {
+        if (command.trim() === "") return;
+        // Keep the command in its own argument; this mode has no terminal, input or output preview.
+        Quickshell.execDetached(["sh", "-c", 'cd "$HOME" && exec sh -c "$1" </dev/null >/dev/null 2>&1', "macshell-terminal", command]);
+    }
     // Log out of Hyprland. 0.55+ (Lua) takes a Lua expression; UWSM sessions are stopped through uwsm so the session ends cleanly.
     // Lock Screen: starts MacLock via IPC helper; does nothing if already locked
     function lockScreen() {
@@ -803,7 +814,7 @@ Scope {
     // (inline components don't see ids of this file, so everything arrives through properties / `t` = palette)
 
     // Hand-drawn monochrome glyphs on an 18×18 grid (no icon theme needed)
-    component Glyph: Canvas {
+    component Glyph: Item {
         id: gl
         property string kind: ""
         property color color: "white"
@@ -811,7 +822,7 @@ Scope {
         property bool flag: false       // "disabled" slash for wifi / bluetooth
         property real zoom: 1           // speaker only: scales the drawing about its centre (the bar's speaker is drawn larger)
         width: 18; height: 18
-        antialiasing: true
+        function requestPaint() { glyphCanvas.requestPaint(); }
         onKindChanged: requestPaint()
         onColorChanged: requestPaint()
         onLevelChanged: requestPaint()
@@ -819,7 +830,14 @@ Scope {
         onZoomChanged: requestPaint()
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
+        Canvas {
+            id: glyphCanvas
+            width: gl.width * 2; height: gl.height * 2
+            scale: 0.5
+            transformOrigin: Item.TopLeft
+            antialiasing: true
         onPaint: {
+            var kind = gl.kind, color = gl.color, level = gl.level, flag = gl.flag;
             var ctx = getContext("2d");
             ctx.reset();
             var s = Math.min(width, height) / 18;
@@ -896,18 +914,15 @@ Scope {
                 ctx.closePath();
                 ctx.fill();
             } else if (k === "wifi") {
-                // Filled fan: a wedge (the dot) and two bold arcs above it, flat sharp ends with a very slight rounding
-                var wcx = 9, wcy = 15, a0 = -PI * 0.75, a1 = -PI * 0.25;
-                var wr = [[0, 3.6], [5.6, 7.7], [9.7, 11.8]];      // [inner, outer] radius per bar, bottom to top
-                for (i2 = 0; i2 < 3; i2++) {
-                    ctx.globalAlpha = (i2 >= level) ? 0.3 : 1;
+                // Monochrome Wi-Fi fan with optical spacing on the shared 18px grid.
+                ctx.globalAlpha = level > 0 ? 1 : 0.3;
+                circ(9, 14.5, 1.4); ctx.fill();
+                ctx.lineWidth = 2.2;
+                ctx.lineCap = "round";
+                for (i2 = 1; i2 <= 2; i2++) {
+                    ctx.globalAlpha = i2 < level ? 1 : 0.3;
                     ctx.beginPath();
-                    ctx.arc(wcx, wcy, wr[i2][1], a0, a1, false);
-                    if (wr[i2][0] > 0) ctx.arc(wcx, wcy, wr[i2][0], a1, a0, true);
-                    else ctx.lineTo(wcx, wcy);
-                    ctx.closePath();
-                    ctx.fill();
-                    ctx.lineWidth = 0.7; ctx.lineJoin = "round"; ctx.lineCap = "round";
+                    ctx.arc(9, 14.5, i2 === 1 ? 6 : 10.2, -PI * 0.75, -PI * 0.25);
                     ctx.stroke();
                 }
                 ctx.globalAlpha = 1;
@@ -1006,6 +1021,10 @@ Scope {
                 line(7, 12.5, 7, 3.5); line(7, 3.5, 14, 2.2); line(14, 2.2, 14, 11);
                 circ(5.2, 13, 2); ctx.fill();
                 circ(12.2, 11.6, 2); ctx.fill();
+            } else if (k === "terminal") {
+                rrect(1.5, 3, 15, 12, 2.2); ctx.stroke();
+                poly([4.5, 6.5, 7.5, 9, 4.5, 11.5], false);
+                line(9.5, 11.5, 13.5, 11.5);
             } else if (k === "search") {
                 ctx.lineWidth = 2.1;
                 circ(7.6, 7.6, 4.8); ctx.stroke();
@@ -1180,6 +1199,7 @@ Scope {
                     ctx.beginPath(); ctx.arc(9, 14.4, 4.2, PI * 1.22, PI * 1.78, false); ctx.stroke();
                 }
             }
+        }
         }
     }
 
@@ -3107,7 +3127,7 @@ Scope {
         function any(list) { for (var i = 0; i < list.length; i++) if (c.indexOf(list[i]) >= 0) return true; return false; }
         if (any(["kitty", "alacritty", "foot", "wezterm", "ghostty", "konsole", "terminal", "xterm", "urxvt", "terminator", "tilix", "ptyxis"])) return "terminal";
         if (c === "zen" || any(["firefox", "chromium", "chrome", "brave", "zen-browser", "zen_browser", "vivaldi", "librewolf", "floorp", "waterfox", "opera", "epiphany", "falkon", "helium", "thorium", "microsoft-edge", "qutebrowser"])) return "browser";
-        if (any(["nautilus", "dolphin", "thunar", "nemo", "pcmanfm", "caja", "krusader"])) return "files";
+        if (any(["rustyfiles", "nautilus", "dolphin", "thunar", "nemo", "pcmanfm", "caja", "krusader"])) return "files";
         if (any(["code", "codium", "cursor", "dev.zed", "kate", "gedit", "sublime", "geany", "neovide", "emacs", "jetbrains", "pycharm", "intellij", "clion", "webstorm"])) return "editor";
         return "";
     }
@@ -3778,8 +3798,8 @@ Scope {
                     m.push(mi("Make Wider", "", disp('hl.dsp.window.resize({ x = 100, y = 0, relative = true })')));
                     m.push(mi("Make Narrower", "", disp('hl.dsp.window.resize({ x = -100, y = 0, relative = true })')));
                     if (Quickshell.screens.length > 1) m.push(mi("Move to Next Monitor", "", disp('hl.dsp.window.move({ monitor = "+1" })')));
-                    m.push(mi("Move to Next Workspace", "", disp('hl.dsp.window.move({ workspace = "+1" })')));
-                    m.push(mi("Move to Previous Workspace", "", disp('hl.dsp.window.move({ workspace = "-1" })')));
+                    m.push(mi("Move to Next Workspace", "", function() { Quickshell.execDetached(["hyprctl", "eval", "macspaces.move_step(1)"]); }));
+                    m.push(mi("Move to Previous Workspace", "", function() { Quickshell.execDetached(["hyprctl", "eval", "macspaces.move_step(-1)"]); }));
                     m.push(msep());
                 }
                 m.push(mi("Show Hidden Windows", "", disp('hl.dsp.workspace.toggle_special("hidden")')));
@@ -3796,7 +3816,7 @@ Scope {
                 m.push(mi("Search\u2026", "", function () { root.search(); }));
                 if (has) m.push(mi(n + " Help", "", function () { root.helpFor(id, n); }));
                 m.push(msep());
-                m.push(mi("Hyprland Keybinds", "", function () { Quickshell.execDetached(["xdg-open", "https://github.com/0-ss/MacShell#hyprland-configuration-lua"]); }));
+                m.push(mi("Hyprland Keybinds", "", function () { Quickshell.execDetached(["xdg-open", "https://github.com/vex-off/VexShell#hyprland-configuration-lua"]); }));
                 m.push(mi("Reload Hyprland Config", "", function () { Quickshell.execDetached(["hyprctl", "reload"]); }));
                 m.push(msep());
                 m.push(mi("Hyprland Wiki", "", function () { Quickshell.execDetached(["xdg-open", "https://wiki.hypr.land"]); }));
@@ -4834,8 +4854,12 @@ Scope {
     }
 
     // ═════════════ WORKSPACES (centre of the bar) ═════════════
-    function hlWorkspace(sel) {      // Hyprland 0.55+ (Lua) workspace switch
-        Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.focus({ workspace = \"" + sel + "\" })"]);
+    function hlWorkspace(sel) {
+        var lua;
+        if (sel === "e-1" || sel === "e+1") lua = "macspaces.step(" + (sel === "e-1" ? -1 : 1) + ")";
+        else if (/^\d+$/.test(sel)) lua = "macspaces.focus(" + Number(sel) + ")";
+        else return;
+        Quickshell.execDetached(["hyprctl", "eval", lua]);
     }
     // The counter shows the workspaces Hyprland really has (0.55+ creates and destroys them on demand), nothing more.
     // Set wsMin above 0 only if you want workspaces 1..wsMin to be shown even when they do not exist.
@@ -4923,32 +4947,41 @@ Scope {
             root.swApps = apps;
             root.swIndex = 0;                // 0 = the app you are in, so the first TAB lands on the previous one
             root.swOpen = true;
+            swShowTimer.restart();
         }
         var n = root.swApps.length;
         root.swIndex = (root.swIndex + (dir >= 0 ? 1 : n - 1)) % n;
     }
     // The switcher layer holds EXCLUSIVE keyboard focus while open, and Hyprland can refuse to focus / switch
     // workspace while an exclusive layer is up. So: close the layer first, then dispatch a moment later.
+    // A quick tap switches at once: the panel (and its keyboard grab) only comes up when the keys are held, like on macOS.
+    property bool swShow: false
+    onSwOpenChanged: if (!swOpen) { swShowTimer.stop(); swShow = false; }
+    Timer { id: swShowTimer; interval: 90; onTriggered: root.swShow = root.swOpen }
     property var swPending: null
     Timer {
         id: swFocusTimer
         interval: 60
+        onRunningChanged: if (!running) interval = 60
         onTriggered: {
             var t = root.swPending;
             root.swPending = null;
             if (!t) return;
             // Hyprland 0.55+ is Lua: `hyprctl dispatch` takes a Lua expression, the old "focuswindow ..." strings fail.
             var lua = "";
-            if (t.ws > 0) lua += "hl.dispatch(hl.dsp.focus({ workspace = \"" + t.ws + "\" })); ";
-            lua += "hl.dispatch(hl.dsp.focus({ window = \"" + (t.addr !== "" ? "address:" + t.addr : "class:^(" + t.cls + ")$") + "\" })); ";
-            lua += "hl.dispatch(hl.dsp.window.bring_to_top())";
+            if (t.addr !== "") lua = "macspaces.activate(" + JSON.stringify(t.addr) + ", true)";
+            else {
+                if (t.ws > 0) lua += "hl.dispatch(hl.dsp.focus({ workspace = " + JSON.stringify(String(t.ws)) + " })); ";
+                lua += "hl.dispatch(hl.dsp.focus({ window = " + JSON.stringify("class:^(" + t.cls + ")$") + " })); ";
+                lua += "hl.dispatch(hl.dsp.window.bring_to_top())";
+            }
             console.log("[switcher] hyprctl eval '" + lua + "'");
             Quickshell.execDetached(["hyprctl", "eval", lua]);
         }
     }
     function swCommit() {
         if (!root.swOpen) return;
-        var a = root.swApps[root.swIndex];
+        var a = root.swApps[root.swIndex], shown = root.swShow;
         root.swOpen = false;
         if (!a || !a.win) return;
         try { Hyprland.refreshToplevels(); } catch (e) {}
@@ -4975,9 +5008,14 @@ Scope {
         console.log("[switcher] app=" + a.appId + " matched=" + (hit ? "yes" : "no") + " addr=" + addr + " ws=" + ws);
         if (!hit && !a.appId) { try { a.win.activate(); } catch (e2) {} return; }
         root.swPending = { addr: addr, ws: ws, cls: (a.cls || a.appId || "").replace(/[\\"']/g, "") };
+        swFocusTimer.interval = shown ? 60 : 1;      // no panel, no keyboard grab: nothing to wait for
         swFocusTimer.restart();
     }
     function swCancel() { root.swOpen = false; }
+    // Hyprland sends the keys straight here (hypr/macshell-bindings.lua): no process per key, so a fast TAB + release stays in order.
+    GlobalShortcut { appid: "macshell"; name: "switcher-next"; description: "Next app"; onPressed: root.swNext(1) }
+    GlobalShortcut { appid: "macshell"; name: "switcher-prev"; description: "Previous app"; onPressed: root.swNext(-1) }
+    GlobalShortcut { appid: "macshell"; name: "switcher-commit"; description: "Switch"; onReleased: root.swCommit() }
     IpcHandler {
         target: "switcher"
         function next(): void { root.swNext(1); }
@@ -5110,7 +5148,7 @@ Scope {
                 }
 
                 // Spotlight state
-                property string spMode: "home"          // home | actions | apps
+                property string spMode: "home"          // home | terminal | actions | apps | clip | emoji
                 property string spQuery: ""
                 property string spHoverLabel: ""
                 property int spSel: 0
@@ -5121,8 +5159,13 @@ Scope {
                 property int emCat: 0                   // emoji category tab (0 = recents)
                 property bool spHover: false            // spSel was just changed by the pointer, so lists must not scroll to it
                 readonly property int emCols: 12
+                readonly property var spModes: [
+                                { k: "terminal", id: "terminal", label: I18n.tr("Terminal") },
+                                { k: "appstore", id: "apps", label: I18n.tr("Apps") }, { k: "folder", id: "files", label: I18n.tr("Files") },
+                                { k: "layers", id: "actions", label: I18n.tr("Actions") }, { k: "clipboard", id: "clip", label: I18n.tr("Clipboard") }, { k: "smile", id: "emoji", label: I18n.tr("Emoji") }
+                            ]
                 readonly property bool spFull: spMode === "apps" || spMode === "clip" || spMode === "emoji"
-                property var spResults: spMode === "actions" ? root.actionItems(spQuery)
+                property var spResults: spMode === "terminal" ? [] : spMode === "actions" ? root.actionItems(spQuery)
                                         : (spMode === "clip" ? root.clipFiltered(spQuery)
                                         : (spMode === "emoji" ? root.emojiItems(spQuery, emCat)
                                         : (spQuery.trim() === "" ? [] : root.homeItems(spQuery))))
@@ -5140,6 +5183,23 @@ Scope {
                     if (spMode === "home" && spQuery === "" && spInput.text === "" && !clipMenu && armed === "" && spHoverLabel === "") return;
                     spMode = "home"; spQuery = ""; spHoverLabel = ""; spSel = 0; spExpanded = ({}); armed = ""; clipMenu = false;
                     spInput.text = ""; appsInput.text = ""; clipInput.text = ""; emojiInput.text = "";
+                }
+                function spNavMode() {
+                    return spMode === "home" && /^(file|find)\s/i.test(spQuery) ? "files" : spMode;
+                }
+                function spSelectMode(mode) {
+                    if (mode === "files") {
+                        spSetMode("home");
+                        spInput.text = "file ";
+                        spInput.cursorPosition = spInput.text.length;
+                    } else spSetMode(mode);
+                }
+                function spCycleMode(direction) {
+                    var current = spNavMode();
+                    var index = spModes.findIndex(function(mode) { return mode.id === current; });
+                    var next = index < 0 ? (direction > 0 ? 0 : spModes.length - 1)
+                                         : (index + direction + spModes.length) % spModes.length;
+                    spSelectMode(spModes[next].id);
                 }
                 function spEscape() {
                     if (clipMenu) clipMenu = false;
@@ -5159,7 +5219,12 @@ Scope {
                     if (it.run) it.run();
                 }
                 function spEnter() {
-                    if (spMode === "apps") {
+                    if (spMode === "terminal") {
+                        if (spQuery.trim() === "") return;
+                        var command = spQuery;
+                        pop = "";
+                        root.runSpotCommand(command);
+                    } else if (spMode === "apps") {
                         var r = root.searchApps(spQuery);
                         if (r.length > 0) { pop = ""; root.launchApp(r[0]); }
                     } else if (spMode === "emoji") {
@@ -5170,6 +5235,11 @@ Scope {
                 function spKey(ev) {
                     var k = ev.key, n = spResults.length;
                     if (k === Qt.Key_Escape) { spEscape(); ev.accepted = true; }
+                    else if ((k === Qt.Key_Left || k === Qt.Key_Right)
+                             && (spQuery.trim() === "" || (spNavMode() === "files" && /^(file|find)\s*$/i.test(spQuery)))) {
+                        spCycleMode(k === Qt.Key_Left ? -1 : 1);
+                        ev.accepted = true;
+                    }
                     else if (spMode === "emoji" && (k === Qt.Key_Left || k === Qt.Key_Right || k === Qt.Key_Up || k === Qt.Key_Down)) {
                         var d = k === Qt.Key_Left ? -1 : (k === Qt.Key_Right ? 1 : (k === Qt.Key_Up ? -emCols : emCols));
                         if (n > 0) spSel = Math.max(0, Math.min(n - 1, Math.min(spSel, n - 1) + d));
@@ -5450,7 +5520,7 @@ Scope {
                         // the desktop widgets (they sit on the desktop layer, below every window), drawn from the same
                         // content as the real ones, so the glass shows them under the live windows
                         Repeater {
-                            model: (root.hub && root.hub.widgets && Quickshell.screens.length > 0 && win.modelData.name === Quickshell.screens[0].name)
+                            model: (root.hub && root.hub.widgets)
                                    ? root.hub.widgets.model : null
                             delegate: Item {
                                 id: mw
@@ -8895,7 +8965,7 @@ Scope {
         PanelWindow {
             id: swWin
             screen: perScreen.modelData
-            visible: (root.swOpen && ui.toastScreen) || swPanel.opacity > 0
+            visible: (root.swShow && ui.toastScreen) || swPanel.opacity > 0
             onVisibleChanged: root.popCount += (visible ? 1 : -1)     // keeps the window-geometry poller running while it is open
             anchors { left: true; right: true; top: true; bottom: true }
             color: "transparent"
@@ -8903,7 +8973,7 @@ Scope {
 
             WlrLayershell.namespace: "macswitch"
             WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: (root.swOpen && ui.toastScreen) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+            WlrLayershell.keyboardFocus: (root.swShow && ui.toastScreen) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
             Item {
                 id: swRoot
@@ -8918,7 +8988,7 @@ Scope {
                     else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { root.swCommit(); event.accepted = true; }
                 }
                 Keys.onReleased: event => {
-                    if (event.key === Qt.Key_Alt && !event.isAutoRepeat) { root.swCommit(); event.accepted = true; }
+                    if (event.key === Qt.Key_Meta && !event.isAutoRepeat) { root.swCommit(); event.accepted = true; }
                 }
 
                 Loader {
@@ -8934,17 +9004,17 @@ Scope {
                     id: swPanel
                     z: 10
                     readonly property int n: root.swApps.length
-                    readonly property real cw: Math.min(92, (swRoot.width - 160) / Math.max(n, 1))
-                    readonly property real ico: Math.round(cw * 0.7)
-                    readonly property real pad: 14
-                    readonly property real cellH: Math.round(cw * 0.8)
-                    readonly property real padY: 9
+                    readonly property real cw: Math.min(144, (swRoot.width - 120) / Math.max(n, 1))
+                    readonly property real ico: Math.round(cw * 0.75)
+                    readonly property real pad: 20
+                    readonly property real cellH: Math.round(cw * 0.9)
+                    readonly property real padY: 14
                     width: n * cw + 2 * pad
-                    height: padY + cellH + 25
+                    height: padY + cellH + 36
                     x: Math.round((swRoot.width - width) / 2)
-                    y: Math.round(swRoot.height * 0.42 - height / 2)
+                    y: Math.round((swRoot.height - height) / 2)
                     // opens with motion + blur: grows from 92 % while coming into focus; closes quicker
-                    readonly property bool shown: root.swOpen && ui.toastScreen
+                    readonly property bool shown: root.swShow && ui.toastScreen
                     opacity: shown ? 1 : 0
                     visible: opacity > 0
                     scale: shown ? 1 : 0.92
@@ -8965,7 +9035,7 @@ Scope {
                         liquid: root.liquidActive
                         dark: root.effDark
                         bx: swPanel.x; by: swPanel.y
-                        cornerR: 26
+                        cornerR: 32
                         shadowAmt: 0
                         // frosted: the same glass with no refraction, a heavier blur and more tint
                         tint: swPanel.style === "frosted" ? Math.max(0.5, root.glassOpacity) : root.glassOpacity
@@ -8983,14 +9053,14 @@ Scope {
                         z: 2
                         anchors.fill: parent
                         visible: swPanel.style !== "opaque"
-                        cornerR: 26
+                        cornerR: 32
                         dark: root.effDark
                         tint: root.menuBorderColor
                     }
                     Rectangle {
                         anchors.fill: parent
                         visible: swPanel.style === "opaque"
-                        radius: 26
+                        radius: 32
                         color: root.effDark ? "#232325" : "#F2F2F5"
                         border.width: 1; border.color: root.effDark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.10)
                     }
@@ -9001,7 +9071,7 @@ Scope {
                         x: swPanel.pad + root.swIndex * swPanel.cw
                         y: swPanel.padY
                         width: swPanel.cw; height: swPanel.cellH
-                        radius: 17
+                        radius: 24
                         color: root.darkMode ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(0, 0, 0, 0.11)
                         border.width: 1
                         border.color: root.darkMode ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.06)
@@ -9020,7 +9090,7 @@ Scope {
                                 anchors.centerIn: parent
                                 width: swPanel.ico; height: swPanel.ico
                                 source: root.swIcon(swCell.modelData)
-                                sourceSize.width: 128; sourceSize.height: 128
+                                sourceSize: Qt.size(Math.ceil(swPanel.ico * swWin.screen.devicePixelRatio), Math.ceil(swPanel.ico * swWin.screen.devicePixelRatio))
                                 fillMode: Image.PreserveAspectFit
                                 smooth: true; mipmap: true
                                 asynchronous: true
@@ -9037,7 +9107,7 @@ Scope {
                     // the name blur-morphs into the next app's while it glides under the new icon
                     // (a fixed-width box centred on the new icon: it starts moving the instant the selection changes, so the
                     //  name glides and morphs at the same time — its position never waits on the morphing text's width)
-                    TextMetrics { id: swNameM; font.family: root.fontForWeight(Font.Medium, pal.fam); font.pixelSize: 13; font.weight: Font.Medium; text: swName.text }
+                    TextMetrics { id: swNameM; font.family: root.fontForWeight(Font.Medium, pal.fam); font.pixelSize: 14; font.weight: Font.Medium; text: swName.text }
                     Item {
                         id: swNameBox
                         visible: swPanel.n > 0
@@ -9047,14 +9117,14 @@ Scope {
                         // keep the whole name inside the panel
                         readonly property real cxc: Math.max(10 + tw / 2, Math.min(swPanel.width - 10 - tw / 2, cx))
                         x: cxc - width / 2
-                        y: swPanel.padY + swPanel.cellH + 3
+                        y: swPanel.padY + swPanel.cellH + 6
                         Behavior on x { NumberAnimation { duration: 320; easing.type: Easing.OutQuint } }
                         MorphText {
                             id: swName
                             width: parent.width
                             text: root.swApps.length > root.swIndex ? root.swApps[root.swIndex].name : ""
                             color: swPanel.style === "opaque" ? (root.effDark ? "white" : "#1D1D1F") : pal.fg
-                            font.family: root.fontForWeight(Font.Medium, pal.fam); font.pixelSize: 13; font.weight: Font.Medium
+                            font.family: root.fontForWeight(Font.Medium, pal.fam); font.pixelSize: 14; font.weight: Font.Medium
                             horizontalAlignment: Text.AlignHCenter
                             animateWidth: false
                             duration: 320
@@ -9796,7 +9866,7 @@ Scope {
                         onTriggered: (ui.spMode === "apps" ? appsInput : (ui.spMode === "clip" ? clipInput : (ui.spMode === "emoji" ? emojiInput : spInput))).forceActiveFocus()
                     }
 
-                    // ── search pill + the five round buttons ──
+                    // ── search pill + the six round buttons ──
                     Row {
                         id: spRow
                         z: 2                                    // above the results card that wraps it
@@ -9807,7 +9877,7 @@ Scope {
 
                         Item {
                             id: spPill
-                            width: spot.joined ? spot.width : spot.width - 5 * 60
+                            width: spot.joined ? spot.width : spot.width - 6 * 60
                             Behavior on width { NumberAnimation { duration: root.reduceMotion ? 0 : 200; easing.type: Easing.OutCubic } }
                             height: 48
                             GGlass { anchors.fill: parent; gx: spg; cornerR: 24; thickness: 22; strengthMul: 1.0; shadowAmt: 0; flatInner: 1      // flatInner: no darker inner edge
@@ -9817,7 +9887,7 @@ Scope {
                             Glyph {
                                 x: 18; anchors.verticalCenter: parent.verticalCenter
                                 width: 18; height: 18
-                                kind: "search"; color: panelPal.fg2
+                                kind: ui.spMode === "terminal" ? "terminal" : "search"; color: panelPal.fg2
                             }
                             // placeholder: blur-morphs between "Spotlight Search" and the hovered button's name
                             MorphText {
@@ -9828,7 +9898,7 @@ Scope {
                                 animateWidth: false
                                 duration: 460
                                 blurMax: 48
-                                text: ui.spHoverLabel !== "" ? ui.spHoverLabel : I18n.tr("Spotlight Search")
+                                text: ui.spHoverLabel !== "" ? ui.spHoverLabel : I18n.tr(ui.spMode === "terminal" ? "Command · Enter to run" : "Spotlight Search")
                                 color: panelPal.fg2
                                 font.family: root.fontForWeight(Font.Normal, panelPal.fam); font.pixelSize: 17
                                 elide: Text.ElideRight
@@ -9844,7 +9914,7 @@ Scope {
                                 selectedTextColor: "white"
                                 font.family: root.fontForWeight(Font.Normal, panelPal.fam); font.pixelSize: 17
                                 horizontalAlignment: /[\u0590-\u08ff]/.test(text) ? Text.AlignRight : Text.AlignLeft
-                                onTextChanged: { if (!ui.spFull) { ui.spQuery = text; ui.spSel = 0; ui.armed = ""; if (/^(file|find)\s+/i.test(text)) { var fq0 = text.replace(/^(file|find)\s+/i, "").trim(); if (fq0 === "") root.loadRecents(); else root.updateFileSearch(fq0); } } }
+                                onTextChanged: { if (!ui.spFull) { ui.spQuery = text; ui.spSel = 0; ui.armed = ""; if (ui.spMode === "home" && /^(file|find)\s+/i.test(text)) { var fq0 = text.replace(/^(file|find)\s+/i, "").trim(); if (fq0 === "") root.loadRecents(); else root.updateFileSearch(fq0); } } }
                                 Keys.onPressed: event => ui.spKey(event)
                             }
                             // clear button: appears once there is a query; keeps focus in the field
@@ -9872,14 +9942,24 @@ Scope {
                             }
                         }
                         Repeater {
-                            model: [
-                                { k: "appstore", id: "apps", label: I18n.tr("Apps") }, { k: "folder", id: "files", label: I18n.tr("Files") },
-                                { k: "layers", id: "actions", label: I18n.tr("Actions") }, { k: "clipboard", id: "clip", label: I18n.tr("Clipboard") }, { k: "smile", id: "emoji", label: I18n.tr("Emoji") }
-                            ]
+                            model: ui.spModes
                             delegate: CCBtn {
                                 id: navBtn
                                 required property var modelData
                                 required property int index
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.Button
+                                Accessible.name: modelData.label
+                                Accessible.onPressAction: clicked()
+                                Keys.onReturnPressed: clicked()
+                                Keys.onSpacePressed: clicked()
+                                Keys.onLeftPressed: ui.spCycleMode(-1)
+                                Keys.onRightPressed: ui.spCycleMode(1)
+                                Rectangle {
+                                    anchors.fill: parent; radius: parent.width / 2
+                                    visible: navBtn.activeFocus
+                                    color: "transparent"; border.width: 2; border.color: panelPal.fg
+                                }
                                 t: pal; gx: spg
                                 d: 48
                                 matchMenuBorder: true
@@ -9905,7 +9985,7 @@ Scope {
                                 bounce: true
                                 shadow: 0.18
                                 kind: modelData.k
-                                on: modelData.id === "files" ? (ui.spMode === "home" && /^(file|find)\s/i.test(ui.spQuery)) : ui.spMode === modelData.id
+                                on: ui.spNavMode() === modelData.id
                                 HoverHandler {
                                     id: btnHover
                                     // crossing the gap to the next button must not flash "Spotlight Search": only go back
@@ -9916,17 +9996,8 @@ Scope {
                                     }
                                 }
                                 onClicked: {
-                                    if (modelData.id === "apps") ui.spSetMode(ui.spMode === "apps" ? "home" : "apps");
-                                    else if (modelData.id === "actions") ui.spSetMode(ui.spMode === "actions" ? "home" : "actions");
-                                    else if (modelData.id === "files") {
-                                        // Files = file search: prefill the "file " prefix in the Spotlight field (click again to clear)
-                                        if (ui.spMode !== "home") ui.spSetMode("home");
-                                        if (/^(file|find)\s/i.test(spInput.text)) { spInput.text = ""; }
-                                        else { spInput.text = "file "; spInput.cursorPosition = spInput.text.length; }
-                                        spInput.forceActiveFocus();
-                                    }
-                                    else if (modelData.id === "clip") ui.spSetMode(ui.spMode === "clip" ? "home" : "clip");
-                                    else ui.spSetMode(ui.spMode === "emoji" ? "home" : "emoji");
+                                    if (ui.spNavMode() === modelData.id) ui.spSetMode("home");
+                                    else ui.spSelectMode(modelData.id);
                                 }
                             }
                         }

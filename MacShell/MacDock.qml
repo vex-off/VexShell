@@ -226,7 +226,7 @@ Scope {
         { name: "White",    c: "#ffffff" }, { name: "Black",  c: "#1c1c1e" }
     ]
     readonly property var defaultPinned: [
-        "org.gnome.Nautilus", "org.kde.dolphin", "thunar",
+        "com.rustyfiles.linux", "org.gnome.Nautilus", "org.kde.dolphin", "thunar",
         "firefox", "zen", "chromium", "google-chrome",
         "kitty", "com.mitchellh.ghostty", "Alacritty", "foot",
         "code", "discord", "spotify", "steam", "obsidian"
@@ -902,7 +902,7 @@ Scope {
                         x: 20; y: 62; width: parent.width - 40
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.WordWrap
-                        text: I18n.tr("A new version of MacShell is available.")
+                        text: "Une nouvelle version est prête. Tes réglages sont gardés et la version actuelle est sauvegardée."
                         color: pal.text2
                         font.family: root.fontForWeight(Font.Normal, pal.fam)
                         font.pixelSize: 13
@@ -914,7 +914,7 @@ Scope {
                         SButton {
                             t: pal
                             text: I18n.tr("Update")
-                            onClicked: { if (root.bar) root.bar.openUpdateLink(); }
+                            onClicked: { if (root.bar) root.bar.installUpdate(); }
                         }
                         SButton {
                             t: pal
@@ -1535,7 +1535,7 @@ Scope {
                                 t: pal
                                 visible: root.bar && root.bar.updateState === "available"
                                 text: I18n.tr("Update")
-                                onClicked: { if (root.bar) root.bar.openUpdateLink(); }
+                                onClicked: { if (root.bar) root.bar.installUpdate(); }
                             }
                             SButton {
                                 t: pal
@@ -4490,22 +4490,23 @@ Scope {
         return out;
     }
 
+    function activateWindow(tl) {
+        if (hub && hub.spaces) hub.spaces.activateToplevel(tl);
+        else if (tl) tl.activate();
+    }
+
     function activate(item, forceNew) {
-        if (item.kind === "win") { if (item.tl) item.tl.activate(); return; }
+        if (item.kind === "win") { if (item.tl) activateWindow(item.tl); return; }
         if (item.special === "apps") { if (bar) bar.spotOpen("apps"); return; }
         if (item.special === "trash") {
-            // the file manager first (Dolphin understands trash:/ natively); xdg-open only as the last resort
-            Quickshell.execDetached(["sh", "-c",
-                "if command -v dolphin >/dev/null 2>&1; then exec dolphin trash:/; fi; "
-                + "for fm in nautilus thunar nemo pcmanfm-qt; do if command -v $fm >/dev/null 2>&1; then exec $fm trash:///; fi; done; "
-                + "exec xdg-open trash:///"]);
+            Quickshell.execDetached(["xdg-open", "trash:///"]);
             return;
         }
         var wins = windowsFor(item.key);
         if (wins.length > 0 && !forceNew) {
             var idx = -1;
             for (var i = 0; i < wins.length; i++) if (wins[i].activated) idx = i;
-            wins[(idx + 1) % wins.length].activate();
+            activateWindow(wins[(idx + 1) % wins.length]);
             return;
         }
         if (item.entry || item.key) {
@@ -4609,7 +4610,7 @@ Scope {
                 (function (w) {
                     var t = w.title && w.title.length > 0 ? w.title : item.name;
                     m.push({ kind: "item", label: (w.activated ? "\u2713  " : "") + t,
-                             run: function () { w.activate(); } });
+                             run: function () { root.activateWindow(w); } });
                 })(wins[i]);
             }
             m.push({ kind: "sep" });
@@ -4638,12 +4639,9 @@ Scope {
     function rebuild() {
         var tls = ToplevelManager.toplevels.values;
         var running = {};
-        var runOrder = [];
         for (var i = 0; i < tls.length; i++) {
             var id = appOf(tls[i]);
-            if (!id) continue;
-            var k = keyOf(id);
-            if (!running[k]) { running[k] = true; runOrder.push({ key: k, appId: id }); }
+            if (id) running[keyOf(id)] = true;
         }
 
         var L = {}, now = Date.now(), changed = false;
@@ -4654,7 +4652,7 @@ Scope {
         if (changed) launching = L;
 
         var list = [], seen = {};
-        var appsItem = { kind: "app", key: "__apps", name: I18n.tr("Apps"), icon: Quickshell.iconPath("view-app-grid", true) !== "" ? "view-app-grid" : appsIconPath,
+        var appsItem = { kind: "app", key: "__apps", name: I18n.tr("Apps"), icon: appsIconPath,
                          entry: null, running: false, pinned: false, special: "apps" };
         var appsPlaced = false;
         for (var p = 0; p < pinned.length; p++) {
@@ -4671,17 +4669,7 @@ Scope {
                         running: !!running[ek], pinned: true });
         }
 
-        var extras = [];
-        for (var r = 0; r < runOrder.length; r++) if (!seen[runOrder[r].key]) extras.push(runOrder[r]);
-        if (extras.length > 0 && list.length > 0) list.push({ kind: "sep", key: "sep:run" });
-        for (var x = 0; x < extras.length; x++) {
-            var e2 = lookup(extras[x].appId);
-            var own = isShellApp(extras[x].appId);
-            list.push({ kind: "app", key: extras[x].key, appId: e2 ? e2.id : extras[x].appId,
-                        name: own ? "MacShell" : (e2 ? e2.name : extras[x].appId),
-                        icon: own ? logoPath : (e2 ? e2.icon : extras[x].appId.toLowerCase()),
-                        entry: e2, running: true, pinned: false });
-        }
+        // Unpinned windows already have previews below; avoid a duplicate app-icon section.
 
         // window previews: one cell per open window, in their own section next to the Trash
         var winItems = [], liveWins = [];
@@ -5966,8 +5954,8 @@ Scope {
                                     anchors.bottom: parent.bottom
                                     anchors.bottomMargin: Math.round(lift + armLift)
                                     source: cell.isSep ? "" : root.cellIconSrc(cell.modelData)
-                                    sourceSize: Qt.size(Math.ceil(root.iconSize * root.magnification * 1.25),
-                                                        Math.ceil(root.iconSize * root.magnification * 1.25))
+                                    sourceSize: Qt.size(Math.ceil(root.iconSize * root.magnification * 2),
+                                                        Math.ceil(root.iconSize * root.magnification * 2))
                                     fillMode: Image.PreserveAspectFit
                                     smooth: true
                                     mipmap: true

@@ -37,6 +37,7 @@ ShellRoot {
         readonly property string boldFontFamily: uiBoldFontLoader.status === FontLoader.Ready ? uiBoldFontLoader.name : "Open Runde Semibold"
 
         // the single settings window lives in MacDock.qml; everything else reaches it through here
+        property var spaces: macSpaces
         property var bar: macBar
         property var dock: macDock
         property var widgets: macWidgets
@@ -363,6 +364,7 @@ ShellRoot {
         }
     }
 
+    MacSpaces { id: macSpaces; hub: sharedHub }
     MacBar { id: macBar; hub: sharedHub }
     MacDock { id: macDock; hub: sharedHub; bar: macBar }
     // Keep the desktop layer below widgets; desktop placement also reserves each widget's live footprint.

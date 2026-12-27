@@ -47,4 +47,6 @@ end
 
 -- MacLock (lock screen)
 hl.bind("SUPER + L",          hl.dsp.exec_cmd("sh ~/.config/quickshell/MacLock/lock-via-ipc.sh"))
+-- VexShell : bureaux, raccourcis façon macOS, barres de titre, apparence, jeux.
+dofile(os.getenv("HOME") .. "/.config/hypr-macshell/vexshell/init.lua")
 -- <<< MacShell module <<<

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # MacShell installer / updater
 #
-#   git clone https://github.com/0-ss/MacShell && cd MacShell
+#   git clone https://github.com/vex-off/VexShell && cd MacShell
 #   ./install.sh            (installs exactly what is in the clone)
 #   ./install.sh --gui      (same, in the graphical installer)
 #
@@ -78,12 +78,12 @@
 #   ~/.config/macshell/env   (the installer creates it with comments; macshell-start reads it)
 #
 # Environment: MACSHELL_FROM_DIR (install from this folder instead of downloading: the graphical installer sets it),
-#              MACSHELL_REPO (default 0-ss/MacShell), MACSHELL_BRANCH (default main), MACSHELL_CHANNEL, MACSHELL_DEST,
+#              MACSHELL_REPO (default vex-off/VexShell), MACSHELL_BRANCH (default main), MACSHELL_CHANNEL, MACSHELL_DEST,
 #              MACLOCK_DEST, GITHUB_TOKEN
 
 set -euo pipefail
 
-REPO="${MACSHELL_REPO:-0-ss/MacShell}"
+REPO="${MACSHELL_REPO:-vex-off/VexShell}"
 BRANCH="${MACSHELL_BRANCH:-main}"
 NAME="MacShell"
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
@@ -1146,7 +1146,7 @@ run_doctor() {
 }
 
 # ───────────────────────── menu (every interactive run) ─────────────────────────
-BIND_HELP_URL="https://github.com/0-ss/MacShell#hyprland-configuration-lua"
+BIND_HELP_URL="https://github.com/vex-off/VexShell#hyprland-configuration-lua"
 maybe_menu() {
     [ "$MODE_FLAG" = 1 ] || [ "$ASSUME_YES" = 1 ] && return 0
     [ -r /dev/tty ] && [ -w /dev/tty ] || return 0
@@ -1714,6 +1714,18 @@ install_extras() {
     fi
 }
 
+# VexShell : contournement du plantage à la fermeture d'une fenêtre (voir capture-guard.c), compilé pour cette machine
+install_capture_guard() {
+    local src="$HYPR_MAC_DIR/vexshell/capture-guard.c" dir="$HOME/.local/lib/macshell"
+    [ -f "$src" ] || return 0
+    mkdir -p "$dir"
+    if have cc && cc -O2 -shared -fPIC -o "$dir/capture-guard.so.new" "$src" -lwayland-client 2>/dev/null; then
+        mv -f "$dir/capture-guard.so.new" "$dir/capture-guard.so"
+        grep -qF capture-guard.so "$ENV_DIR/env" || printf '\n%s\n' '[ -f "$HOME/.local/lib/macshell/capture-guard.so" ] && export LD_PRELOAD="$HOME/.local/lib/macshell/capture-guard.so"' >> "$ENV_DIR/env"
+        ok "capture guard -> $dir"
+    else warn "capture-guard could not be compiled (base-devel missing?): the shell may restart when a window closes"; fi
+}
+
 write_state() {
     mkdir -p "$STATE_DIR"
     local iv=""
@@ -2132,6 +2144,7 @@ install_extras "$SRC_ROOT"
 if [ -n "$GUI_ROOT" ]; then install_gui_files || true; fi
 build_shaders "$DEST"
 write_env_template
+install_capture_guard
 ensure_dirs
 write_state
 # make Quickshell reload once, after every file is in place

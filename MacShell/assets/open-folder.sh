@@ -50,7 +50,7 @@ while IFS= read -r d; do
 done < <(data_dirs)
 
 # 3. well-known file managers
-for fm in dolphin nautilus thunar nemo pcmanfm-qt pcmanfm caja spacefm; do
+for fm in rustyfiles nautilus dolphin thunar nemo pcmanfm-qt pcmanfm caja spacefm; do
     if command -v "$fm" >/dev/null 2>&1; then setsid -f "$fm" "$p" >/dev/null 2>&1 < /dev/null; exit 0; fi
 done
 

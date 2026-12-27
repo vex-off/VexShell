@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# publier "ce qui change" [--oui] : envoie à ses utilisateurs les changements faits sur le shell de ce PC.
+#   La branche locale « bureau-prive » garde des copies du bureau ; seules les DIFFÉRENCES entre deux copies passent sur main.
+#   Elle n'est jamais envoyée sur GitHub.
+set -euo pipefail
+msg="${1:-}"; oui="${2:-}"
+[ -n "$msg" ] || { echo 'Utilisation : publier "ce qui change" [--oui]'; exit 2; }
+cd "$(dirname "$(readlink -f "$0")")/.."
+[ "$(git branch --show-current)" = main ] && [ -z "$(git status --porcelain)" ] || { echo "Le dossier $PWD a des changements non rangés : demande à Claude."; exit 1; }
+git fetch -q origin main
+[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { echo "La copie locale et GitHub sont différentes : demande à Claude."; exit 1; }
+
+prive=$(mktemp -d); ok=0
+fin() {
+    git worktree remove --force "$prive" 2>/dev/null || true
+    if [ $ok = 0 ]; then git reset -q --hard origin/main; echo "Rien n'a été publié."; fi
+}
+trap fin EXIT
+rmdir "$prive"; git worktree add -q "$prive" bureau-prive
+bash outils/instantane.sh "$prive"
+git -C "$prive" add -A
+git -C "$prive" diff --cached --quiet || git -C "$prive" commit -qm "Instantané $(date '+%F %T')"
+nouveau=$(git rev-parse bureau-prive)
+if ! git diff --quiet prive-publie "$nouveau"; then
+    git diff --binary prive-publie "$nouveau" | git apply --3way --index || { echo "Un changement touche une partie adaptée pour les autres : demande à Claude."; exit 1; }
+else echo "Aucun changement sur ton shell depuis la dernière version."; exit 0; fi
+
+v=$(cat MacShell/VERSION); n="${v%.*}.$(( ${v##*.} + 1 ))"
+echo "$n" > MacShell/VERSION; sed -i "s/MacShell $v/MacShell $n/" MacShell/AboutApp.qml; git add -A
+bash outils/controle.sh || exit 1
+git diff --cached --stat
+if [ "$oui" != --oui ]; then read -rp "Publier la version $n ? [o/N] " r; [[ "$r" =~ ^[oOyY] ]] || exit 1; fi
+git commit -qm "$msg" -m "Version $n"; git tag "v$n"
+git push -q --atomic origin main "v$n" || { git tag -d "v$n" >/dev/null; exit 1; }
+ok=1; git tag -f prive-publie "$nouveau" >/dev/null
+gh release create "v$n" --title "VexShell $n" --notes "$msg"
+echo "Version $n publiée."

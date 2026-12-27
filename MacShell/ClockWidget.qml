@@ -70,9 +70,9 @@ Item {
 
     property var now: new Date()
 
-    // Update often enough that the second ticks glide smoothly.
+    // Once a second: redrawing 30 times a second kept the three screens rendering all day long.
     Timer {
-        interval: 33
+        interval: 1000
         repeat: true
         running: !w.preview
         onTriggered: w.now = new Date()

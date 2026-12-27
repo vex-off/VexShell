@@ -33,29 +33,21 @@ INSTALLED="${INSTALLED:-unknown}"
 JSON=0 YES=0 FORCE=0 REF=""
 
 gh_api() { curl -fsSL --max-time 15 ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} -H "Accept: $1" "$2"; }
-latest_release() {
-    gh_api application/vnd.github+json "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null \
-        | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1
+latest_release() {      # the redirect has no API rate limit
+    local url; url=$(curl -fsSL --max-time 20 -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null)
+    case "$url" in */releases/tag/v[0-9]*) printf '%s' "${url##*/}" ;; esac
 }
-branch_sha() { gh_api application/vnd.github.sha "https://api.github.com/repos/$REPO/commits/$BRANCH" 2>/dev/null | head -c 40; }
 
 norm() { printf '%s' "$1" | sed 's/^[vV]\([0-9]\)/\1/' | tr -d '[:space:]'; }
 is_ver() { [[ "$(norm "$1")" =~ ^[0-9]+(\.[0-9]+)*([-+.][0-9A-Za-z.-]+)?$ ]]; }
 # returns 0 if $1 is the same as or newer than $2 (numeric dotted compare)
 ver_ge() { [ "$(printf '%s\n%s\n' "$(norm "$2")" "$(norm "$1")" | sort -V | tail -n1)" = "$(norm "$1")" ]; }
-branch_version() {
-    gh_api text/plain "https://raw.githubusercontent.com/$REPO/$BRANCH/VERSION" 2>/dev/null | head -n1 | tr -d '[:space:]'
-}
 
 LATEST="" LATEST_TYPE=""
 fetch_latest() {
-    local rel sha
+    local rel
     rel=$(latest_release)
     if [ -n "$rel" ]; then LATEST="$rel"; LATEST_TYPE="release"; return 0; fi
-    rel=$(branch_version)
-    if [ -n "$rel" ] && is_ver "$rel"; then LATEST="$rel"; LATEST_TYPE="release"; return 0; fi
-    sha=$(branch_sha)
-    if [ -n "$sha" ]; then LATEST="$sha"; LATEST_TYPE="branch"; return 0; fi
     return 1
 }
 

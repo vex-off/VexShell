@@ -32,7 +32,7 @@ Pour changer le fond d'écran, mets des images dans `Pictures/Wallpapers`, puis 
 
 ## Mises à jour
 
-Une notification apparaît quand une version sort : clique sur **Installer**. Sinon, ouvre les réglages du shell : **Software Update**. Tes réglages sont gardés.
+Une notification apparaît quand une version sort : clique dessus pour l'installer. Sinon, ouvre les réglages du shell : **Software Update**. Tes réglages sont gardés.
 
 En cas de problème, dans un terminal : `macshell-update rollback` remet la version précédente du shell, et `macshell-install --doctor` cherche ce qui ne va pas.
 

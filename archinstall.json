@@ -1,15 +1,51 @@
 {
   "archinstall-language": "French",
-  "audio_config": { "audio": "pipewire" },
-  "bootloader_config": { "bootloader": "Systemd-boot", "uki": false, "removable": false },
+  "bootloader_config": {
+    "bootloader": "Systemd-boot",
+    "uki": false,
+    "removable": false
+  },
   "hostname": "arch",
-  "kernels": ["linux"],
-  "locale_config": { "kb_layout": "fr", "sys_enc": "UTF-8", "sys_lang": "fr_FR.UTF-8" },
-  "network_config": { "type": "nm" },
+  "kernels": [
+    "linux"
+  ],
+  "locale_config": {
+    "kb_layout": "fr",
+    "sys_enc": "UTF-8",
+    "sys_lang": "fr_FR"
+  },
+  "network_config": {
+    "type": "nm"
+  },
   "ntp": true,
-  "packages": ["git", "curl", "base-devel"],
-  "profile_config": { "profile": { "main": "Minimal", "details": [] } },
+  "packages": [
+    "git",
+    "curl",
+    "base-devel"
+  ],
+  "profile_config": {
+    "profile": {
+      "main": "Minimal",
+      "details": []
+    }
+  },
   "script": "guided",
-  "swap": { "enabled": true, "algorithm": "zstd" },
-  "timezone": "Europe/Paris"
+  "swap": {
+    "enabled": true,
+    "algorithm": "zstd"
+  },
+  "timezone": "Europe/Paris",
+  "app_config": {
+    "audio_config": {
+      "audio": "pipewire"
+    },
+    "bluetooth_config": {
+      "enabled": true
+    }
+  },
+  "mirror_config": {
+    "optional_repositories": [
+      "multilib"
+    ]
+  }
 }

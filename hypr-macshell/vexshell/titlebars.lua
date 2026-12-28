@@ -7,6 +7,8 @@ if hl.plugin and hl.plugin.hyprbars then
         bar_buttons_alignment = 'left', bar_padding = 14, bar_button_padding = 8,
         bar_part_of_window = true, bar_precedence_over_border = true,
         icon_on_hover = true, inactive_button_color = 'rgba(ffffff33)',
+        -- action ajoutée à hyprbars pour MacShell (~/.local/share/macshell/hyprbars-source) : le menu MacWindowMenu.qml
+        on_right_click = [[hyprctl eval 'macspaces.menu()']],
         on_double_click = [[hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })']],
     } } })
     hl.plugin.hyprbars.add_button({ bg_color = 'rgb(ff5f57)', fg_color = 'rgba(000000e6)', size = 13, icon = '×', action = [[hyprctl dispatch 'hl.dsp.window.close()']] })
@@ -47,3 +49,5 @@ local function keep_below_bar()
     end
 end
 clamp = hl.timer(keep_below_bar, { timeout = 140, type = 'repeat' })
+
+hl.layer_rule({ name = 'macwindowmenu', match = { namespace = 'macwindowmenu' }, blur = true, ignore_alpha = 0.3, no_anim = true })

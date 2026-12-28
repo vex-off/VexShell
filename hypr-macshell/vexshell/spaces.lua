@@ -311,6 +311,49 @@ function M.minimize(address)
     if w.fullscreen == 2 then hl.dispatch(hl.dsp.window.fullscreen({ window = selector(w), mode = 'fullscreen', action = 'unset' })) end
     move(w, 'special:minimized', false)
 end
+-- Menu de placement d'une fenêtre (clic droit sur sa barre). before : place d'avant, pour « Taille précédente ».
+local before = {}
+local PARTS = { left = { 0, 0, .5, 1 }, right = { .5, 0, .5, 1 }, top = { 0, 0, 1, .5 }, bottom = { 0, .5, 1, .5 },
+    topleft = { 0, 0, .5, .5 }, topright = { .5, 0, .5, .5 }, bottomleft = { 0, .5, .5, .5 }, bottomright = { .5, .5, .5, .5 } }
+local function place(w, x, y, width, height)
+    hl.dispatch(hl.dsp.window.resize({ window = selector(w), x = math.floor(width), y = math.floor(height) }))
+    hl.dispatch(hl.dsp.window.move({ window = selector(w), x = math.floor(x), y = math.floor(y) }))
+end
+-- Ce que « Taille précédente » peut défaire : full (agrandie ou plein écran), placed (moitié ou quart), ou rien.
+local function arranged(w) return (w.fullscreen or 0) > 0 and 'full' or before[w.address] and 'placed' or '' end
+-- Ouvre le menu sous la souris, pour la fenêtre dont la barre vient d'être cliquée (hyprbars la sélectionne avant).
+function M.menu()
+    local w, c = hl.get_active_window(), hl.get_cursor_pos()
+    if w and c then hl.dispatch(hl.dsp.event(string.format('macshell-menu,%s,%.0f,%.0f,%s', w.address, c.x, c.y, arranged(w)))) end
+end
+function M.arrange(address, where)
+    local w = hl.get_window('address:' .. address)
+    if not w or not w.monitor then return end
+    local part = PARTS[where]
+    if where == 'fill' or where == 'full' then
+        hl.dispatch(hl.dsp.focus({ window = selector(w) }))
+        hl.dispatch(hl.dsp.window.fullscreen({ window = selector(w), mode = where == 'fill' and 'maximized' or 'fullscreen', action = 'set' }))
+        return
+    end
+    if not part and where ~= 'restore' then return end
+    local was_full = (w.fullscreen or 0) > 0
+    if was_full then hl.dispatch(hl.dsp.window.fullscreen({ window = selector(w), mode = w.fullscreen == 1 and 'maximized' or 'fullscreen', action = 'unset' })) end
+    if where == 'restore' then
+        local b = before[w.address]
+        if b and not was_full then place(w, b[1], b[2], b[3], b[4]); before[w.address] = nil end
+        return
+    end
+    if not w.floating then hl.dispatch(hl.dsp.window.float({ window = selector(w), action = 'set' })) end
+    before[w.address] = before[w.address] or { w.at.x, w.at.y, w.size.x, w.size.y }
+    local mon, gap, title = w.monitor, 4, hl.plugin and hl.plugin.hyprbars and 30 or 0
+    local turned = mon.transform % 2 == 1
+    local width = (turned and mon.height or mon.width) / mon.scale - mon.reserved.left - mon.reserved.right - gap
+    local height = (turned and mon.width or mon.height) / mon.scale - mon.reserved.top - mon.reserved.bottom - gap
+    place(w, mon.x + mon.reserved.left + gap + part[1] * width, mon.y + mon.reserved.top + gap + title + part[2] * height,
+        part[3] * width - gap, part[4] * height - gap - title)
+    hl.dispatch(hl.dsp.focus({ window = selector(w) }))
+end
+hl.on('window.close', function(w) if w then before[w.address] = nil end end)
 function M.move(address, id)
     local w = hl.get_window('address:' .. address)
     local target = hl.get_workspace(tostring(id))
@@ -379,7 +422,8 @@ hl.config({ general = { resize_on_border = true, extend_border_grab_area = 6, ho
     -- Survoler ne sélectionne rien, ni fenêtre ni écran ; la molette agit sur la fenêtre survolée ; fermer rend la main à la précédente.
     input = { follow_mouse = 2, float_switch_override_focus = 0, focus_on_close = 2 }, gestures = { workspace_swipe_create_new = false } })
 -- Games retain their own sizing and fullscreen requests.
-o.window({ class = 'negative:^(steam_app_.*|.*\\.exe|gamescope|wine64-preloader|wine-preloader)$' }, { float = true, center = true })
+-- Pas de « center » : il arrachait les menus de Steam et les dialogues à leur fenêtre. Hyprland centre déjà les autres.
+o.window({ class = 'negative:^(steam_app_.*|.*\\.exe|gamescope|wine64-preloader|wine-preloader)$' }, { float = true })
 hl.layer_rule({ name = 'macspaces', match = { namespace = 'macspaces' }, no_anim = true })
 for _, key in ipairs({ 'CTRL + LEFT', 'CTRL + RIGHT', 'F11', 'SUPER + D', 'SUPER + F3' }) do hl.unbind(key) end
 o.bind('CTRL + LEFT', 'Bureau précédent sur tous les écrans', function() M.step(-1) end)

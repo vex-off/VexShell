@@ -7,6 +7,7 @@ Scope {
     required property var hub
     required property var clients
     required property var monitors
+    required property var menu        // MacWindowMenu, ouvert par un clic droit sur la barre
     property bool overviewOpen: false
     function action(address, role) {
         if (!/^(0x)?[0-9a-fA-F]+$/.test(address)) return;
@@ -55,6 +56,11 @@ Scope {
                             if (hovered) { hideTimer.stop(); bar.revealed = true; }
                             else hideTimer.restart();
                         }
+                    }
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: point => { if (bar.client) root.menu.show(bar.address, bar.modelData.x + point.position.x, bar.modelData.y + point.position.y, "full"); }
                     }
                     Text {
                         anchors.centerIn: parent

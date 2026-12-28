@@ -9649,7 +9649,7 @@ Scope {
             // re-measured, so opening / closing / switching apps behind it flips it light <-> dark. Windows opening or closing
             // trigger a measurement at once; otherwise it polls.
             function panelRect() {
-                if (ui.pop === "spot") return Qt.rect(perScreen.modelData.x + spot.x, perScreen.modelData.y + spot.y, spot.width, spot.height);
+                if (ui.pop === "spot") return Qt.rect(perScreen.modelData.x + spot.shownX, perScreen.modelData.y + spot.y, spot.shownW, spot.height);
                 var r = ui.glassRect;
                 if (r.width <= 128) return null;
                 return Qt.rect(perScreen.modelData.x + r.x + 64, perScreen.modelData.y + r.y + 64, r.width - 128, r.height - 128);
@@ -9679,7 +9679,7 @@ Scope {
                     active: root.liquidActive          // stays loaded (warm) so the window opens on ready-made frames
                     sourceComponent: backdropComp
                     onLoaded: { item.hostShown = Qt.binding(function () { return !root.gaming; });
-                                item.region = Qt.binding(function () { return Qt.rect(spot.x - 128, spot.y - 128, spot.width + 256, spot.height + 256); }); }
+                                item.region = Qt.binding(function () { return Qt.rect(spot.shownX - 128, spot.y - 128, spot.shownW + 256, spot.height + 256); }); }
                 }
 
                 // a clipboard entry being dragged out of Spotlight
@@ -9758,7 +9758,7 @@ Scope {
                 // Backdrop capture + blur for Spotlight's glass. Deliberately NOT inside `spot`: as children they inherited
                 // spot's opacity while it faded, so the glass refracted a half-transparent backdrop and turned into a milky
                 // blob mid-fade (the fade looked broken). Out here they always produce the real backdrop.
-                readonly property rect spCapLocal: Qt.rect(spot.x - 128, spot.y - 128, spot.width + 256, 684)
+                readonly property rect spCapLocal: Qt.rect(spot.shownX - 128, spot.y - 128, spot.shownW + 256, Math.max(684, ui.spMode === "apps" ? spot.height + 256 : 0))
                 readonly property real spCapS: root.barPopupScale
                 readonly property rect spCapScreen: {
                     var cx = spot.x + spot.width / 2, cy = spot.y + spot.height / 2, k = spCapS, l = spCapLocal;
@@ -9818,11 +9818,14 @@ Scope {
                     id: spot
                     z: 10
                     width: 640
+                    // the Applications panel is wider than the rest of Spotlight and overflows it evenly on both sides
+                    readonly property real shownW: ui.spMode === "apps" ? appsPanel.width : width
+                    readonly property real shownX: x + (width - shownW) / 2
                     readonly property var curPanel: ui.spMode === "apps" ? appsPanel : (ui.spMode === "clip" ? clipPanel : emojiPanel)
                     height: ui.spFull ? curPanel.height : (resPanel.visible ? resPanel.y + resPanel.height : spRow.height)
                     x: Math.round((spotRoot.width - width) / 2)
                     // the search pill sits a little above the vertical centre of the screen (0.4 of the height; 0.5 = dead centre); the Applications panel centres itself instead
-                    y: Math.round(spotRoot.height * 0.4 - (ui.spFull ? curPanel.height / 2 : 24))
+                    y: Math.round(spotRoot.height * (ui.spMode === "apps" ? 0.5 : 0.4) - (ui.spFull ? curPanel.height / 2 : 24))
                     Behavior on y { enabled: spot.vis > 0.99; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                     // opens with a springy pop; dismiss: quick fade + shrink
                     property real vis: 0
@@ -10632,8 +10635,10 @@ Scope {
                             blur: appsPanel.blurAmt * 0.9
                             autoPaddingEnabled: true
                         }
-                        width: spot.width
-                        height: Math.min(64 + appsCol.height + 14, 520)
+                        // three quarters of the screen, whatever the UI scale
+                        width: Math.round(spotRoot.width * 0.75 / spot.uiS)
+                        height: Math.round(spotRoot.height * 0.75 / spot.uiS)
+                        x: (spot.width - width) / 2
                         GGlass { anchors.fill: parent; gx: spg; cornerR: 32; thickness: 34; strengthMul: 1.0; shadowAmt: 0.22 }
                         MenuBorder { amount: 0.3; anchors.fill: parent; cornerR: 32; dark: root.panelDarkMode; tint: root.menuBorderColor }
 
@@ -10684,6 +10689,7 @@ Scope {
                                 id: appsCol
                                 x: 24
                                 width: appsFlick.width - 48
+                                readonly property int cols: Math.max(5, Math.floor(width / 150))
 
                                 Repeater {
                                     id: appsRep
@@ -10694,7 +10700,7 @@ Scope {
                                         required property int index
                                         readonly property bool searching: ui.spQuery.trim() !== ""
                                         readonly property bool expanded: searching || ui.spExpanded[modelData.name] === true
-                                        readonly property int shown: expanded ? modelData.apps.length : Math.min(5, modelData.apps.length)
+                                        readonly property int shown: expanded ? modelData.apps.length : Math.min(appsCol.cols, modelData.apps.length)
                                         width: appsCol.width
 
                                         // no line above the first section (it sat right under the search field)
@@ -10709,7 +10715,7 @@ Scope {
                                                 font.family: root.fontForWeight(Font.Bold, panelPal.fam); font.pixelSize: 13; font.weight: Font.Bold
                                             }
                                             Text {
-                                                visible: !sec.searching && sec.modelData.apps.length > 5
+                                                visible: !sec.searching && sec.modelData.apps.length > appsCol.cols
                                                 anchors.right: parent.right
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 text: sec.expanded ? I18n.tr("Show Less") : I18n.tr("Show More")
@@ -10723,15 +10729,15 @@ Scope {
                                             }
                                         }
                                         Grid {
-                                            columns: 5
+                                            columns: appsCol.cols
                                             Repeater {
                                                 model: sec.shown
                                                 delegate: Item {
                                                     id: cell
                                                     required property int index
                                                     readonly property var e: sec.modelData.apps[index]
-                                                    width: appsCol.width / 5
-                                                    height: 96
+                                                    width: appsCol.width / appsCol.cols
+                                                    height: 120
                                                                                                                                                             Rectangle {
                                                         anchors.fill: parent
                                                         anchors.margins: 2
@@ -10741,22 +10747,22 @@ Scope {
                                                     Image {
                                                         anchors.horizontalCenter: parent.horizontalCenter
                                                         y: 10
-                                                        width: 56; height: 56
+                                                        width: 76; height: 76
                                                         source: root.iconSrc(cell.e.icon)
-                                                        sourceSize: Qt.size(128, 128)
+                                                        sourceSize: Qt.size(256, 256)
                                                         fillMode: Image.PreserveAspectFit
                                                         asynchronous: true
                                                         smooth: true
                                                     }
                                                     Text {
-                                                        y: 72
+                                                        y: 93
                                                         width: parent.width - 8
                                                         x: 4
                                                         horizontalAlignment: Text.AlignHCenter
                                                         elide: Text.ElideRight
                                                         text: cell.e.name
                                                         color: panelPal.fg
-                                                        font.family: root.fontForWeight(Font.Normal, panelPal.fam); font.pixelSize: 12
+                                                        font.family: root.fontForWeight(Font.Normal, panelPal.fam); font.pixelSize: 13
                                                     }
                                                     MouseArea {
                                                         id: cma

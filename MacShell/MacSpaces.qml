@@ -364,8 +364,10 @@ Scope {
             }
         }
     }
+    MacWindowMenu { id: windowMenu; hub: root.hub }
     MacFullscreenControls {
         hub: root.hub
+        menu: windowMenu
         clients: root.clients
         monitors: root.monitors
         overviewOpen: root.opened
